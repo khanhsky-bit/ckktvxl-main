@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chỉnh giờ Servo</title>
+  <style>
+    body { font-family: system-ui, Arial; margin: 20px; max-width: 720px; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; margin: 12px 0; }
+    label { display:block; margin: 10px 0 6px; font-weight: 600; }
+    input[type="time"] { font-size: 16px; padding: 8px; width: 160px; }
+    button { padding: 10px 14px; font-size: 16px; border-radius: 10px; border: 1px solid #ddd; cursor: pointer; }
+    .row { display:flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+    .muted { color:#666; font-size: 13px; }
+    .ok { color: #0a7; font-weight: 700; }
+    .err { color: #c00; font-weight: 700; }
+    code { background:#f6f6f6; padding:2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h2>Chỉnh thời gian quay servo (A/B/C)</h2>
+  <p class="muted">
+    Web sẽ gọi API trên ESP32: <code>GET /api/schedule</code> và <code>POST /api/schedule</code>.
+  </p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="a">Servo A</label>
+        <input id="a" type="time" step="60" value="07:00">
+      </div>
+      <div>
+        <label for="b">Servo B</label>
+        <input id="b" type="time" step="60" value="12:00">
+      </div>
+      <div>
+        <label for="c">Servo C</label>
+        <input id="c" type="time" step="60" value="18:00">
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:14px;">
+      <button id="btnSave">Lưu lịch</button>
+      <button id="btnReload" type="button">Tải lại</button>
+      <span id="status" class="muted"></span>
+    </div>
+
+    <p class="muted" style="margin-top:10px;">
+      Gợi ý: nếu ESP32 là AP (vd <code>192.168.4.1</code>) thì mở trình duyệt vào <code>http://192.168.4.1/</code>.
+    </p>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const statusEl = $("status");
+
+    function setStatus(msg, kind="muted") {
+      statusEl.className = kind;
+      statusEl.textContent = msg;
+    }
+
+    function parseTimeToHM(t) {
+      // "HH:MM"
+      const [hh, mm] = (t || "").split(":").map(x => parseInt(x, 10));
+      if (Number.isNaN(hh) || Number.isNaN(mm)) return null;
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return { hour: hh, minute: mm };
+    }
+
+    async function loadSchedule() {
+      setStatus("Đang tải lịch...", "muted");
+      try {
+        const res = await fetch("/api/schedule", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        // Expect: { a:{hour,minute}, b:{hour,minute}, c:{hour,minute} }
+        $("a").value = `${String(data.a.hour).padStart(2,"0")}:${String(data.a.minute).padStart(2,"0")}`;
+        $("b").value = `${String(data.b.hour).padStart(2,"0")}:${String(data.b.minute).padStart(2,"0")}`;
+        $("c").value = `${String(data.c.hour).padStart(2,"0")}:${String(data.c.minute).padStart(2,"0")}`;
+        setStatus("Đã tải lịch.", "ok");
+      } catch (e) {
+        setStatus("Tải lịch lỗi: " + e.message, "err");
+      }
+    }
+
+    async function saveSchedule() {
+      const a = parseTimeToHM($("a").value);
+      const b = parseTimeToHM($("b").value);
+      const c = parseTimeToHM($("c").value);
+      if (!a || !b || !c) {
+        setStatus("Giờ không hợp lệ. Hãy chọn đúng HH:MM.", "err");
+        return;
+      }
+
+      const payload = { a, b, c };
+
+      setStatus("Đang lưu...", "muted");
+      try {
+        const res = await fetch("/api/schedule", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const out = await res.json().catch(() => ({}));
+        setStatus(out.message ? out.message : "Lưu OK.", "ok");
+      } catch (e) {
+        setStatus("Lưu lỗi: " + e.message, "err");
+      }
+    }
+
+    $("btnReload").addEventListener("click", loadSchedule);
+    $("btnSave").addEventListener("click", saveSchedule);
+
+    // tự tải khi mở trang
+    loadSchedule();
+  </script>
+</body>
+</html>

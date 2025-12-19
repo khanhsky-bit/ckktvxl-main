@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "time_service.c"
+        "servo_service.c"
+        "schedule.c"
+        "button_service.c"
+        "web_server.c"
+        "dfplayer_service.c"
+        "alarm_service.c"
+        "i2c_lcd.c"
+        "lcd_service.c"
+    INCLUDE_DIRS
+        "include"
+)
